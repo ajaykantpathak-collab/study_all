@@ -4,11 +4,14 @@ Parent / teacher analytics dashboard from Supabase ai_logs.
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_ts(row: dict) -> datetime | None:
@@ -51,7 +54,8 @@ def fetch_dashboard_logs(supabase, user_id: str, limit: int = 500) -> list[dict]
             .execute()
         )
         return res.data or []
-    except Exception:
+    except Exception as exc:
+        logger.warning("Dashboard log fetch with full columns failed, retrying with basic columns: %s", exc)
         try:
             res = (
                 supabase.table("ai_logs")
@@ -62,7 +66,8 @@ def fetch_dashboard_logs(supabase, user_id: str, limit: int = 500) -> list[dict]
                 .execute()
             )
             return res.data or []
-        except Exception:
+        except Exception as exc:
+            logger.error("Dashboard log fetch failed: %s", exc)
             return []
 
 

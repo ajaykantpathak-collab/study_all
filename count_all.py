@@ -82,8 +82,8 @@ def supabase_counts(key: str):
         from collections import Counter
         c = Counter(r.get("board") or "(none)" for r in (res.data or []))
         vault_by_board = c.most_common(8)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"  ⚠️  Board sample query failed: {exc}")
 
     return {
         "academic_vault": vault,

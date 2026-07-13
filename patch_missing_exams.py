@@ -39,7 +39,7 @@ def clean(value):
     if isinstance(value, (dict, list)):
         try:
             return json.dumps(value, ensure_ascii=False)
-        except:
+        except (TypeError, ValueError):
             return str(value)
     return re.sub(r'\s+', ' ', str(value).strip())
 
@@ -78,7 +78,8 @@ def patch_jee(conn, limit=3000):
             active_source = src
             print(f"   🚀 Success! Streaming data from {src['repo']}.")
             break
-        except Exception:
+        except Exception as exc:
+            print(f"   ⚠️ Source '{src['repo']}' unavailable, trying next: {exc}")
             continue
             
     if not ds:
@@ -136,7 +137,8 @@ def patch_ca_cs(conn, limit=3000):
             if count >= limit: break
             try:
                 ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
-            except Exception:
+            except Exception as exc:
+                print(f"   ⚠️ Config '{cfg}' unavailable, skipping: {exc}")
                 continue
                 
             for row in ds:
@@ -177,7 +179,8 @@ def patch_upsc(conn, limit=3000):
             if count >= limit: break
             try:
                 ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
-            except Exception:
+            except Exception as exc:
+                print(f"   ⚠️ Config '{cfg}' unavailable, skipping: {exc}")
                 continue
                 
             for row in ds:
@@ -218,7 +221,8 @@ def patch_programming(conn, limit=3000):
             if count >= limit: break
             try:
                 ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
-            except Exception:
+            except Exception as exc:
+                print(f"   ⚠️ Config '{cfg}' unavailable, skipping: {exc}")
                 continue
                 
             for row in ds:
