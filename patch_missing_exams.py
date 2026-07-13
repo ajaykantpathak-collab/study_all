@@ -7,6 +7,11 @@ import time
 import traceback
 
 DB_NAME = "coreai_vault.db"
+DATASET_REVISIONS = {
+    "hendrycks/competition_math": "71b758ecc688b2822d07ffa7f8393299f1dc7cac",
+    "microsoft/orca-math-word-problems-200k": "29255d1770cc4eac66e5e7fa378cba542c026350",
+    "cais/mmlu": "c30699e8356da336a370243923dbaf21066bb9fe",
+}
 
 def init_database():
     """Ensures structure exists and indexes are active."""
@@ -64,7 +69,6 @@ def patch_jee(conn, limit=3000):
     
     # List of reliable math reasoning repos to try sequentially
     math_sources = [
-        {"repo": "competition_math", "config": None, "q_col": "problem", "a_col": "solution", "lvl": "JEE Mains & Advanced", "sub": "Mathematics"},
         {"repo": "hendrycks/competition_math", "config": None, "q_col": "problem", "a_col": "solution", "lvl": "JEE Mains & Advanced", "sub": "Mathematics"},
         {"repo": "microsoft/orca-math-word-problems-200k", "config": None, "q_col": "question", "a_col": "answer", "lvl": "JEE Mains & Advanced", "sub": "Analytical Mathematics"}
     ]
@@ -74,7 +78,12 @@ def patch_jee(conn, limit=3000):
     for src in math_sources:
         print(f"   Trying mathematics hub: {src['repo']}...")
         try:
-            ds = load_dataset(src["repo"], split="train", streaming=True, trust_remote_code=True)
+            ds = load_dataset(
+                src["repo"],
+                split="train",
+                streaming=True,
+                revision=DATASET_REVISIONS[src["repo"]],
+            )
             active_source = src
             print(f"   🚀 Success! Streaming data from {src['repo']}.")
             break
@@ -135,7 +144,13 @@ def patch_ca_cs(conn, limit=3000):
         for cfg in configs:
             if count >= limit: break
             try:
-                ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
+                ds = load_dataset(
+                    "cais/mmlu",
+                    cfg,
+                    split="test",
+                    streaming=True,
+                    revision=DATASET_REVISIONS["cais/mmlu"],
+                )
             except Exception:
                 continue
                 
@@ -176,7 +191,13 @@ def patch_upsc(conn, limit=3000):
         for cfg in configs:
             if count >= limit: break
             try:
-                ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
+                ds = load_dataset(
+                    "cais/mmlu",
+                    cfg,
+                    split="test",
+                    streaming=True,
+                    revision=DATASET_REVISIONS["cais/mmlu"],
+                )
             except Exception:
                 continue
                 
@@ -217,7 +238,13 @@ def patch_programming(conn, limit=3000):
         for cfg in configs:
             if count >= limit: break
             try:
-                ds = load_dataset("cais/mmlu", cfg, split="test", streaming=True)
+                ds = load_dataset(
+                    "cais/mmlu",
+                    cfg,
+                    split="test",
+                    streaming=True,
+                    revision=DATASET_REVISIONS["cais/mmlu"],
+                )
             except Exception:
                 continue
                 

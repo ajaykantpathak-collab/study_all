@@ -3,12 +3,16 @@ import streamlit as st
 import time
 import logging
 import base64
+import html
+import io
 import os
+import warnings
 from supabase import create_client
 from google import genai
 from google.genai import types as genai_types
 import openai
 import anthropic
+from PIL import Image, UnidentifiedImageError
 
 st.set_page_config(
     page_title="Intellect Engine",
@@ -54,8 +58,16 @@ logger = logging.getLogger(__name__)
 MAX_CONTEXT_TURNS   = 10      # Max conversation turns sent to AI
 MAX_TEXT_FILE_CHARS = 12_000  # Truncate large text files before sending
 MAX_FILE_MB         = 5       # Reject files larger than this
+MAX_QUERY_CHARS     = 8_000
 EMBED_MODEL         = "gemini-embedding-001"  # 768 dims — must match ingest_vault.py
 MAX_OUTPUT_TOKENS   = 4096
+SESSION_ACCESS_KEY  = "_session_access"
+SESSION_REFRESH_KEY = "_session_refresh"
+IMAGE_MIME_BY_FORMAT = {
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+}
 
 # -----------------------------------------------------------------------------
 # 2. LANGUAGE STRINGS (English + Hindi)
@@ -68,7 +80,7 @@ LANG = {
         "password":           "Password",
         "confirm_password":   "Confirm Password",
         "password_mismatch":  "Passwords do not match.",
-        "password_short":     "Password must be at least 6 characters.",
+        "password_short":     "Password must be at least 8 characters.",
         "login_btn":          "Login",
         "register_btn":       "Create Account",
         "go_register":        "Don't have an account? Sign up",
@@ -78,7 +90,7 @@ LANG = {
         "registering":        "Creating your account...",
         "login_failed":       "Login failed: invalid credentials or database unreachable.",
         "register_success":   "✅ Account created successfully! You can now login.",
-        "register_failed":    "Registration failed: {e}",
+        "register_failed":    "Registration failed. Check your details and try again.",
         "forgot_password":    "Forgot Password? Reset via Email",
         "reset_sent":         "✅ Password reset email sent! Check your inbox.",
         "reset_failed":       "Reset failed: email not found or error occurred.",
@@ -135,14 +147,15 @@ LANG = {
         "delete_history":     "🗑️ Delete All History",
         "delete_confirm":     "Are you sure? This cannot be undone.",
         "delete_done":        "✅ All history deleted.",
-        "delete_failed":      "Delete failed: {e}",
+        "delete_failed":      "Delete failed. Please try again.",
         "upload_label":       "📎 Attach file (PDF, image, or text — max 5 MB):",
         "file_too_large":     "File too large. Maximum size is 5 MB.",
+        "file_invalid":       "The uploaded file type or contents are invalid.",
         "file_truncated":     "File truncated to {n} chars to fit context window.",
         "query_label":        "Enter your query…",
         "routing":            "Routing request through AI cluster...",
         "success":            "Response via **{provider}** — saved to Cloud.",
-        "db_warn":            "Response generated, but failed to save to cloud history: {e}",
+        "db_warn":            "Response generated, but failed to save to cloud history.",
         "all_failed":         "CRITICAL: All three AI engines failed. Please try again in a few moments.",
         "language_label":     "🌐 Language / भाषा",
         "clear_chat":         "🗑️ Clear Chat",
@@ -161,7 +174,7 @@ LANG = {
         "password":           "पासवर्ड",
         "confirm_password":   "पासवर्ड की पुष्टि करें",
         "password_mismatch":  "पासवर्ड मेल नहीं खाते।",
-        "password_short":     "पासवर्ड कम से कम 6 अक्षर का होना चाहिए।",
+        "password_short":     "पासवर्ड कम से कम 8 अक्षर का होना चाहिए।",
         "login_btn":          "लॉगिन करें",
         "register_btn":       "खाता बनाएं",
         "go_register":        "खाता नहीं है? साइन अप करें",
@@ -171,7 +184,7 @@ LANG = {
         "registering":        "आपका खाता बनाया जा रहा है...",
         "login_failed":       "लॉगिन विफल: गलत क्रेडेंशियल या डेटाबेस अनुपलब्ध।",
         "register_success":   "✅ खाता बनाया गया! कृपया अपना ईमेल सत्यापित करें, फिर लॉगिन करें।",
-        "register_failed":    "पंजीकरण विफल: {e}",
+        "register_failed":    "पंजीकरण विफल रहा। विवरण जाँचें और पुनः प्रयास करें।",
         "forgot_password":    "पासवर्ड भूल गए? ईमेल से रीसेट करें",
         "reset_sent":         "✅ पासवर्ड रीसेट ईमेल भेजा गया!",
         "reset_failed":       "रीसेट विफल।",
@@ -228,14 +241,15 @@ LANG = {
         "delete_history":     "🗑️ सारा इतिहास मिटाएं",
         "delete_confirm":     "क्या आप निश्चित हैं? यह पूर्ववत नहीं किया जा सकता।",
         "delete_done":        "✅ सारा इतिहास मिटा दिया गया।",
-        "delete_failed":      "मिटाना विफल: {e}",
+        "delete_failed":      "मिटाना विफल रहा। कृपया पुनः प्रयास करें।",
         "upload_label":       "📎 फ़ाइल संलग्न करें (PDF, इमेज, या टेक्स्ट — अधिकतम 5 MB):",
         "file_too_large":     "फ़ाइल बहुत बड़ी है। अधिकतम आकार 5 MB है।",
+        "file_invalid":       "अपलोड की गई फ़ाइल का प्रकार या सामग्री अमान्य है।",
         "file_truncated":     "फ़ाइल को {n} अक्षरों तक छोटा किया गया।",
         "query_label":        "अपना प्रश्न दर्ज करें…",
         "routing":            "AI क्लस्टर के माध्यम से अनुरोध रूट किया जा रहा है...",
         "success":            "**{provider}** के माध्यम से उत्तर — क्लाउड में सहेजा गया।",
-        "db_warn":            "उत्तर तैयार हुआ, लेकिन क्लाउड हिस्ट्री में सहेजना विफल: {e}",
+        "db_warn":            "उत्तर तैयार हुआ, लेकिन क्लाउड हिस्ट्री में सहेजना विफल रहा।",
         "all_failed":         "गंभीर त्रुटि: तीनों AI इंजन विफल हो गए।",
         "language_label":     "🌐 Language / भाषा",
         "clear_chat":         "🗑️ चैट साफ़ करें",
@@ -266,16 +280,22 @@ def get_secret(name: str) -> str:
 # -----------------------------------------------------------------------------
 # 3. INFRASTRUCTURE & CREDENTIALS
 # -----------------------------------------------------------------------------
-@st.cache_resource
-def init_clients():
+def init_supabase_client():
     supabase_url = "https://pyeddkjbcfzfcajcqhnj.supabase.co"
-    supabase_key = get_secret("SUPABASE_ANON_KEY") or get_secret("SUPABASE_KEY")
+    supabase_key = get_secret("SUPABASE_ANON_KEY")
+    if not supabase_key:
+        st.error("Missing required secret: SUPABASE_ANON_KEY")
+        st.stop()
+    return create_client(supabase_url, supabase_key)
+
+
+@st.cache_resource
+def init_ai_clients():
     gemini_key = get_secret("GEMINI_API_KEY")
     openai_key = get_secret("OPENAI_API_KEY")
     anthropic_key = get_secret("ANTHROPIC_API_KEY")
     missing = [
         name for name, value in {
-            "SUPABASE_ANON_KEY or SUPABASE_KEY": supabase_key,
             "GEMINI_API_KEY": gemini_key,
             "OPENAI_API_KEY": openai_key,
             "ANTHROPIC_API_KEY": anthropic_key,
@@ -285,13 +305,13 @@ def init_clients():
     if missing:
         st.error(f"Missing required secret(s): {', '.join(missing)}")
         st.stop()
-    supabase = create_client(supabase_url, supabase_key)
     gemini   = genai.Client(api_key=gemini_key)
     oai      = openai.OpenAI(api_key=openai_key)
     claude   = anthropic.Anthropic(api_key=anthropic_key)
-    return supabase, gemini, oai, claude
+    return gemini, oai, claude
 
-supabase_client, gemini_client, openai_client, anthropic_client = init_clients()
+supabase_client = init_supabase_client()
+gemini_client, openai_client, anthropic_client = init_ai_clients()
 
 # Ensure local vault exists for fuzzy fallback (Streamlit Cloud unpacks zip)
 verify_and_unpack_database()
@@ -299,37 +319,74 @@ verify_and_unpack_database()
 # -----------------------------------------------------------------------------
 # 4. AUTH HELPERS
 # -----------------------------------------------------------------------------
-def authenticate_user(email: str, password: str, max_retries: int = 3):
-    last_exc = None
-    for attempt in range(max_retries):
-        try:
-            return supabase_client.auth.sign_in_with_password(
-                {"email": email.strip(), "password": password}
-            )
-        except Exception as exc:
-            last_exc = exc
-            logger.warning("Login attempt %d failed: %s", attempt + 1, exc)
-            if attempt < max_retries - 1:
-                time.sleep(2 ** attempt)
-    raise last_exc
+def clear_auth_session():
+    for key in (SESSION_ACCESS_KEY, SESSION_REFRESH_KEY, "user"):
+        st.session_state.pop(key, None)
+
+
+def persist_auth_session(auth_response):
+    if not auth_response.session or not auth_response.user:
+        raise RuntimeError("Authentication did not return a valid session.")
+    st.session_state[SESSION_ACCESS_KEY] = auth_response.session.access_token
+    st.session_state[SESSION_REFRESH_KEY] = auth_response.session.refresh_token
+    st.session_state.user = auth_response.user
+
+
+def restore_auth_session():
+    access_token = st.session_state.get(SESSION_ACCESS_KEY)
+    refresh_token = st.session_state.get(SESSION_REFRESH_KEY)
+    if not access_token or not refresh_token:
+        clear_auth_session()
+        return
+
+    try:
+        auth_response = supabase_client.auth.set_session(access_token, refresh_token)
+        user_response = supabase_client.auth.get_user(auth_response.session.access_token)
+        if not auth_response.session or not user_response.user:
+            raise RuntimeError("Invalid authentication session.")
+        st.session_state[SESSION_ACCESS_KEY] = auth_response.session.access_token
+        st.session_state[SESSION_REFRESH_KEY] = auth_response.session.refresh_token
+        st.session_state.user = user_response.user
+    except Exception as exc:
+        logger.warning(
+            "Authentication session validation failed: %s",
+            type(exc).__name__,
+        )
+        clear_auth_session()
+
+
+def authenticate_user(email: str, password: str):
+    return supabase_client.auth.sign_in_with_password(
+        {"email": email.strip(), "password": password}
+    )
 
 def register_user(email: str, password: str):
-    return supabase_client.auth.sign_up({"email": email, "password": password})
+    return supabase_client.auth.sign_up({"email": email.strip(), "password": password})
 
 def reset_password(email: str):
-    supabase_client.auth.reset_password_email(email)
+    supabase_client.auth.reset_password_email(email.strip())
+
+
+restore_auth_session()
 
 # -----------------------------------------------------------------------------
 # 5. DATABASE & RAG HELPERS
 # -----------------------------------------------------------------------------
-def check_cache(prompt: str) -> str | None:
+def check_cache(prompt: str, user_id: str) -> str | None:
     clean_prompt = prompt.strip()
     try:
-        db_check = supabase_client.table("ai_logs").select("ai_response").eq("prompt", clean_prompt).execute()
+        db_check = (
+            supabase_client.table("ai_logs")
+            .select("ai_response")
+            .eq("user_id", user_id)
+            .eq("prompt", clean_prompt)
+            .limit(1)
+            .execute()
+        )
         if db_check.data and len(db_check.data) > 0:
             return db_check.data[0]["ai_response"]
-    except Exception as e:
-        logger.warning("Cache check failed: %s", e)
+    except Exception as exc:
+        logger.warning("Cache check failed: %s", type(exc).__name__)
     return None
 
 def embed_text(text: str) -> list[float] | None:
@@ -400,8 +457,8 @@ def log_to_database(
         try:
             supabase_client.table("ai_logs").insert(base).execute()
         except Exception as exc:
-            logger.warning("DB log failed: %s", exc)
-            st.warning(t("db_warn", e=exc))
+            logger.warning("DB log failed: %s", type(exc).__name__)
+            st.warning(t("db_warn"))
 
 def fetch_history(user_id: str, limit: int = 20) -> list[dict]:
     try:
@@ -415,35 +472,67 @@ def fetch_history(user_id: str, limit: int = 20) -> list[dict]:
         )
         return result.data or []
     except Exception as exc:
-        logger.warning("History fetch failed: %s", exc)
+        logger.warning("History fetch failed: %s", type(exc).__name__)
         return []
 
 def delete_all_history(user_id: str):
     supabase_client.table("ai_logs").delete().eq("user_id", user_id).execute()
 
-def delete_single_log(log_id: str):
-    supabase_client.table("ai_logs").delete().eq("id", log_id).execute()
+def delete_single_log(log_id: str, user_id: str):
+    (
+        supabase_client.table("ai_logs")
+        .delete()
+        .eq("id", log_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
 
-    # -----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------
 # 6. FILE PROCESSING
 # -----------------------------------------------------------------------------
 def extract_file_content(uploaded_file) -> tuple[str | None, str | None, str | None]:
-    size_mb = len(uploaded_file.getvalue()) / (1024 * 1024)
+    raw = uploaded_file.getvalue()
+    size_mb = len(raw) / (1024 * 1024)
     if size_mb > MAX_FILE_MB:
         return None, None, t("file_too_large")
+    if not raw:
+        return None, None, t("file_invalid")
 
-    mime = uploaded_file.type
-    raw  = uploaded_file.read()
+    suffix = os.path.splitext(uploaded_file.name)[1].lower()
 
-    if mime in ("text/plain", "text/csv", "application/json"):
+    if suffix in (".txt", ".csv", ".json"):
+        if b"\x00" in raw:
+            return None, None, t("file_invalid")
         text = raw.decode("utf-8", errors="replace")
         if len(text) > MAX_TEXT_FILE_CHARS:
             st.info(t("file_truncated", n=MAX_TEXT_FILE_CHARS))
             text = text[:MAX_TEXT_FILE_CHARS]
         return text, "text", None
 
-    b64 = base64.b64encode(raw).decode("utf-8")
-    return b64, mime, None
+    if suffix == ".pdf":
+        if not raw.startswith(b"%PDF-"):
+            return None, None, t("file_invalid")
+        return base64.b64encode(raw).decode("utf-8"), "application/pdf", None
+
+    if suffix in (".png", ".jpg", ".jpeg", ".webp"):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(io.BytesIO(raw)) as image:
+                    image.verify()
+                    mime = IMAGE_MIME_BY_FORMAT.get(image.format)
+        except (
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
+            UnidentifiedImageError,
+            OSError,
+        ):
+            return None, None, t("file_invalid")
+        if not mime:
+            return None, None, t("file_invalid")
+        return base64.b64encode(raw).decode("utf-8"), mime, None
+
+    return None, None, t("file_invalid")
 
 # -----------------------------------------------------------------------------
 # 7. CONTEXT WINDOW GUARD
@@ -778,13 +867,14 @@ def render_sidebar_brand():
     )
 
 def render_hero(profile: dict):
+    profile_label = html.escape(str(profile["display_label"]))
     st.markdown(
         f"""
 <div class="premium-hero">
     <div class="premium-kicker">⚡ AI Tutor · RAG Vault · Secure Learning</div>
     <h1>Intellect Engine</h1>
     <p>A premium syllabus-aligned tutor for Indian students. Ask doubts, attach files, retrieve verified vault answers, and track learning progress.</p>
-    <div class="profile-pill">🎯 {profile["display_label"]}</div>
+    <div class="profile-pill">🎯 {profile_label}</div>
 </div>
 <div class="premium-grid">
     <div class="premium-card"><b>📚 Verified Vault</b><span>Retrieves strong matches from your question bank before using AI.</span></div>
@@ -1164,7 +1254,7 @@ def auth_ui():
                 st.warning(t("fill_both"))
             elif password != confirm:
                 st.warning(t("password_mismatch"))
-            elif len(password) < 6:
+            elif len(password) < 8:
                 st.warning(t("password_short"))
             else:
                 with st.spinner(t("registering")):
@@ -1172,7 +1262,8 @@ def auth_ui():
                         register_user(email, password)
                         st.success(t("register_success"))
                     except Exception as exc:
-                        st.error(t("register_failed", e=exc))
+                        logger.warning("Registration failed: %s", type(exc).__name__)
+                        st.error(t("register_failed"))
 
         if st.button(t("go_login")):
             st.session_state.auth_view = "login"
@@ -1188,9 +1279,12 @@ def auth_ui():
             else:
                 try:
                     reset_password(reset_email)
-                    st.success(t("reset_sent"))
-                except Exception:
-                    st.error(t("reset_failed"))
+                except Exception as exc:
+                    logger.warning(
+                        "Password reset request failed: %s",
+                        type(exc).__name__,
+                    )
+                st.success(t("reset_sent"))
 
         if st.button(t("back_to_login")):
             st.session_state.auth_view = "login"
@@ -1208,14 +1302,12 @@ def auth_ui():
                 with st.spinner(t("connecting")):
                     try:
                         res = authenticate_user(email, password)
-                        st.session_state.user         = res.user
+                        persist_auth_session(res)
                         st.session_state.chat_history = []
                         st.rerun()
-                    except Exception as exc:
-                        logger.exception("Login failed")
+                    except Exception:
+                        logger.warning("Login failed")
                         st.error(t("login_failed"))
-                        with st.expander("Technical details"):
-                            st.code(str(exc))
 
         col1, col2 = st.columns(2)
         with col1:
@@ -1250,7 +1342,11 @@ with st.sidebar:
             st.rerun()
     with col2:
         if st.button(t("logout"), use_container_width=True, type="secondary"):
-            del st.session_state.user
+            try:
+                supabase_client.auth.sign_out()
+            except Exception as exc:
+                logger.warning("Sign out failed: %s", type(exc).__name__)
+            clear_auth_session()
             st.session_state.chat_history = []
             st.rerun()
 
@@ -1274,7 +1370,8 @@ with st.sidebar:
                         st.success(t("delete_done"))
                         st.rerun()
                     except Exception as exc:
-                        st.error(t("delete_failed", e=exc))
+                        logger.warning("History deletion failed: %s", type(exc).__name__)
+                        st.error(t("delete_failed"))
             with c2:
                 if st.button("❌ No", use_container_width=True):
                     st.session_state.confirm_delete_all = False
@@ -1287,10 +1384,11 @@ with st.sidebar:
                 st.markdown(f"**{t('assistant')}:** {item['ai_response']}")
                 if st.button("🗑️ Delete", key=f"del_{item['id']}"):
                     try:
-                        delete_single_log(item["id"])
+                        delete_single_log(item["id"], st.session_state.user.id)
                         st.rerun()
                     except Exception as exc:
-                        st.error(t("delete_failed", e=exc))
+                        logger.warning("Log deletion failed: %s", type(exc).__name__)
+                        st.error(t("delete_failed"))
     else:
         st.caption(t("no_history"))
 
@@ -1331,7 +1429,7 @@ with tab_chat:
         label_visibility="visible",
     )
 
-    query = st.chat_input(t("query_label"))
+    query = st.chat_input(t("query_label"), max_chars=MAX_QUERY_CHARS)
 
     if query:
         profile = get_student_profile()
@@ -1343,7 +1441,7 @@ with tab_chat:
             if uploaded_file:
                 st.caption(t("file_note", name=uploaded_file.name))
 
-        cached_answer = check_cache(clean_query)
+        cached_answer = check_cache(clean_query, st.session_state.user.id)
         if cached_answer:
             with st.chat_message("assistant"):
                 render_mermaid_blocks(cached_answer)

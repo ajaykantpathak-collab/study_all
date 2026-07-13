@@ -1,15 +1,18 @@
 
 import os
+import re
 import subprocess
-import sys
 
 ZIP_NAME = "coreai_vault.zip"
 DB_NAME = "coreai_vault.db"
+GITHUB_REPO_URL = re.compile(
+    r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?$"
+)
 
-def run_command(command, error_msg):
+def run_command(command: list[str], error_msg: str):
     """Executes a terminal command and returns its output, or None on failure."""
     try:
-        result = subprocess.run(command, shell=True, check=True, text=True, capture_output=True)
+        result = subprocess.run(command, check=True, text=True, capture_output=True)
         return result.stdout.strip()
     except subprocess.CalledProcessError as e:
         print(f"❌ Error: {error_msg}")
@@ -36,7 +39,7 @@ def main():
         print(f"✅ Verified: Compressed '{ZIP_NAME}' is ready for upload.")
 
     # 2. Check if Git is installed on your Windows machine
-    git_version = run_command("git --version", "Git is not installed on this computer. Please install Git to continue!")
+    git_version = run_command(["git", "--version"], "Git is not installed on this computer. Please install Git to continue!")
     if not git_version:
         return
     print(f"✅ Git detected: {git_version}")
@@ -44,20 +47,23 @@ def main():
     # 3. Initialize local Git repository if needed
     if not os.path.exists(".git"):
         print("📁 Initializing fresh local Git repository...")
-        run_command("git init", "Failed to initialize local git repository.")
+        run_command(["git", "init"], "Failed to initialize local git repository.")
     else:
         print("📁 Verified: Existing Git repository detected.")
 
     # 4. Stage your workspace files
     print("➕ Staging files (respecting your .gitignore config to bypass raw .db files)...")
-    run_command("git add .", "Failed to stage project files.")
+    run_command(["git", "add", "--all"], "Failed to stage project files.")
 
     # 5. Commit staged changes
-    status = run_command("git status --porcelain", "Failed to check status.")
+    status = run_command(["git", "status", "--porcelain"], "Failed to check status.")
     if not status:
         print("🎉 All files up to date! Ready for remote connection.")
     else:
-        run_command('git commit -m "feat: coreai portal with compressed db and auto-unpacker"', "Failed to commit files.")
+        run_command(
+            ["git", "commit", "-m", "feat: coreai portal with compressed db and auto-unpacker"],
+            "Failed to commit files.",
+        )
         print("✅ Commit successfully created!")
 
     # 6. Prompt for GitHub repository link
@@ -72,18 +78,21 @@ def main():
     print("6. Copy the repository URL (it ends with .git, e.g., https://github.com/username/repo.git)\n")
     
     repo_url = input("👉 Paste your GitHub Repository URL here and press Enter: ").strip()
-    if not repo_url:
-        print("❌ Error: Repository URL cannot be empty.")
+    if not GITHUB_REPO_URL.fullmatch(repo_url):
+        print("❌ Error: Enter a valid HTTPS GitHub repository URL without credentials.")
         return
 
     # Set default branch and origin link
-    run_command("git branch -M main", "Failed to set default branch to main.")
-    run_command("git remote remove origin", "Resetting existing remote link...")
-    run_command(f"git remote add origin {repo_url}", "Failed to link your remote repository.")
+    run_command(["git", "branch", "-M", "main"], "Failed to set default branch to main.")
+    run_command(["git", "remote", "remove", "origin"], "Resetting existing remote link...")
+    run_command(["git", "remote", "add", "origin", repo_url], "Failed to link your remote repository.")
     
     # 7. Push up to GitHub!
     print("\n📤 Uploading your project and compressed database to GitHub...")
-    push_result = run_command("git push -u origin main", "Upload failed. Verify your GitHub permissions and connection.")
+    push_result = run_command(
+        ["git", "push", "-u", "origin", "main"],
+        "Upload failed. Verify your GitHub permissions and connection.",
+    )
     
     if push_result is not None:
         print("\n" + "═"*60)
@@ -94,4 +103,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

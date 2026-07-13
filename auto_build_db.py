@@ -6,6 +6,12 @@ import time
 import traceback
 
 DB_NAME = "coreai_vault.db"
+DATASET_REVISIONS = {
+    "openlifescienceai/medmcqa": "91c6572c454088bf71b679ad90aa8dffcd0d5868",
+    "hendrycks/competition_math": "71b758ecc688b2822d07ffa7f8393299f1dc7cac",
+    "allenai/math_qa": "c4f1cc784c04c4957b50c97858f23893b633eea6",
+    "cais/mmlu": "c30699e8356da336a370243923dbaf21066bb9fe",
+}
 
 # ─────────────────────────────────────────────
 # EXPECTED QUESTION COUNTS (full ingestion)
@@ -109,7 +115,12 @@ def stream_neet(conn):
     print("   Dataset : medmcqa  |  Full dataset ~182,000 rows")
     try:
         from datasets import load_dataset
-        ds = load_dataset("medmcqa", split="train", streaming=True)
+        ds = load_dataset(
+            "openlifescienceai/medmcqa",
+            split="train",
+            streaming=True,
+            revision=DATASET_REVISIONS["openlifescienceai/medmcqa"],
+        )
         count, buffer = 0, []
 
         for row in ds:
@@ -162,7 +173,12 @@ def stream_jee(conn):
     print("   Dataset : lighteval/MATH  |  Full dataset ~7,500 rows")
     try:
         from datasets import load_dataset
-        ds = load_dataset("lighteval/MATH", split="train", streaming=True, trust_remote_code=True)
+        ds = load_dataset(
+            "hendrycks/competition_math",
+            split="train",
+            streaming=True,
+            revision=DATASET_REVISIONS["hendrycks/competition_math"],
+        )
         count, buffer = 0, []
 
         for row in ds:
@@ -209,7 +225,12 @@ def stream_banking(conn):
     print("   Dataset : math_qa  |  Full dataset ~23,000 rows")
     try:
         from datasets import load_dataset
-        ds = load_dataset("math_qa", split="train", streaming=True)
+        ds = load_dataset(
+            "allenai/math_qa",
+            split="train",
+            streaming=True,
+            revision=DATASET_REVISIONS["allenai/math_qa"],
+        )
         count, buffer = 0, []
 
         for row in ds:
@@ -264,7 +285,13 @@ def stream_upsc(conn):
 
         for config in configs:
             try:
-                ds = load_dataset("cais/mmlu", config, split="test", streaming=True)
+                ds = load_dataset(
+                    "cais/mmlu",
+                    config,
+                    split="test",
+                    streaming=True,
+                    revision=DATASET_REVISIONS["cais/mmlu"],
+                )
             except Exception:
                 print(f"   ⚠️  Config '{config}' unavailable, skipping.")
                 continue
