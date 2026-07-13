@@ -3,8 +3,6 @@ import streamlit as st
 import time
 import logging
 import base64
-import os
-from supabase import create_client
 from google import genai
 from google.genai import types as genai_types
 import openai
@@ -39,6 +37,7 @@ from ncert_data import (
 from dashboard import render_dashboard
 from vault_lookup import lookup_vault_answer
 from db_helper import verify_and_unpack_database
+from common import get_secret, make_supabase_client
 
 try:
     import streamlit_mermaid as stmd
@@ -254,21 +253,11 @@ def t(key: str, **kwargs) -> str:
     text = LANG[lang].get(key, LANG["en"].get(key, key))
     return text.format(**kwargs) if kwargs else text
 
-def get_secret(name: str) -> str:
-    value = os.environ.get(name)
-    if value:
-        return value
-    try:
-        return st.secrets[name]
-    except Exception:
-        return ""
-
 # -----------------------------------------------------------------------------
 # 3. INFRASTRUCTURE & CREDENTIALS
 # -----------------------------------------------------------------------------
 @st.cache_resource
 def init_clients():
-    supabase_url = "https://pyeddkjbcfzfcajcqhnj.supabase.co"
     supabase_key = get_secret("SUPABASE_ANON_KEY") or get_secret("SUPABASE_KEY")
     gemini_key = get_secret("GEMINI_API_KEY")
     openai_key = get_secret("OPENAI_API_KEY")
@@ -285,7 +274,7 @@ def init_clients():
     if missing:
         st.error(f"Missing required secret(s): {', '.join(missing)}")
         st.stop()
-    supabase = create_client(supabase_url, supabase_key)
+    supabase = make_supabase_client(supabase_key)
     gemini   = genai.Client(api_key=gemini_key)
     oai      = openai.OpenAI(api_key=openai_key)
     claude   = anthropic.Anthropic(api_key=anthropic_key)

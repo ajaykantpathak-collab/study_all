@@ -31,7 +31,6 @@ Usage:
     python ingest_vault.py --resume
 """
 
-import os
 import sys
 import json
 import time
@@ -40,6 +39,8 @@ import logging
 import argparse
 from datetime import datetime
 from pathlib import Path
+
+from common import SUPABASE_URL, get_secret
 
 try:
     from supabase import create_client, Client
@@ -51,9 +52,8 @@ except ImportError as e:
 # ─────────────────────────────────────────────────────────────────────────────
 # CONFIG
 # ─────────────────────────────────────────────────────────────────────────────
-SUPABASE_URL    = "https://pyeddkjbcfzfcajcqhnj.supabase.co"
-SUPABASE_KEY    = os.environ.get("SUPABASE_KEY", "")       # SERVICE ROLE key
-GEMINI_API_KEY  = os.environ.get("GEMINI_API_KEY", "")
+SUPABASE_KEY    = get_secret("SUPABASE_KEY")       # SERVICE ROLE key
+GEMINI_API_KEY  = get_secret("GEMINI_API_KEY")
 
 EMBED_MODEL     = "gemini-embedding-001"   # 768 dims — must match app.py
 

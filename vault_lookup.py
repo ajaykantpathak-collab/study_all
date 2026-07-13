@@ -11,11 +11,11 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
+from common import DB_NAME as LOCAL_DB, connect
 from edtech_config import build_rag_query, filter_rag_docs
 
 logger = logging.getLogger(__name__)
 
-LOCAL_DB = "coreai_vault.db"
 EMBED_MODEL = "gemini-embedding-001"
 
 # Vector similarity (cosine) from match_documents — direct vault answer
@@ -264,8 +264,7 @@ def lookup_local_fuzzy(query: str, profile: dict, db_path: str = LOCAL_DB) -> Va
         return None
 
     try:
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
+        conn = connect(db_path, row_factory=sqlite3.Row)
         sql, params = _local_token_filter_sql(query, profile)
         rows = conn.execute(sql, params).fetchall()
         if not rows:

@@ -2,8 +2,7 @@
 import os
 import zipfile
 
-DB_NAME = "coreai_vault.db"
-ZIP_NAME = "coreai_vault.zip"
+from common import DB_NAME, ZIP_NAME
 
 def verify_and_unpack_database():
     """

@@ -1,37 +1,20 @@
 """Compare local SQLite vs Supabase question counts."""
 import json
-import os
-import sqlite3
 from pathlib import Path
 
-DB_NAME = "coreai_vault.db"
-SUPABASE_URL = "https://pyeddkjbcfzfcajcqhnj.supabase.co"
+from common import DB_NAME, connect, database_exists, get_secret, make_supabase_client
+
 PROGRESS_FILE = "ingest_progress.json"
 
 
 def load_supabase_key() -> str | None:
-    key = os.environ.get("SUPABASE_KEY")
-    if key:
-        return key
-    secrets_path = Path(".streamlit/secrets.toml")
-    if not secrets_path.exists():
-        return None
-    try:
-        import tomllib
-        data = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
-        return data.get("SUPABASE_KEY")
-    except Exception:
-        # fallback naive parse
-        for line in secrets_path.read_text(encoding="utf-8").splitlines():
-            if line.strip().startswith("SUPABASE_KEY"):
-                return line.split("=", 1)[1].strip().strip('"').strip("'")
-    return None
+    return get_secret("SUPABASE_KEY") or None
 
 
 def local_counts():
-    if not Path(DB_NAME).exists():
+    if not database_exists():
         return None
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect()
     cur = conn.cursor()
     total = cur.execute("SELECT COUNT(*) FROM academic_vault").fetchone()[0]
     by_board = cur.execute(
@@ -55,9 +38,7 @@ def progress_counts():
 
 
 def supabase_counts(key: str):
-    from supabase import create_client
-
-    sb = create_client(SUPABASE_URL, key)
+    sb = make_supabase_client(key)
 
     def head_count(table: str) -> int | str:
         try:
@@ -95,7 +76,7 @@ def supabase_counts(key: str):
 
 def main():
     print("=" * 60)
-    print("LOCAL DATABASE (coreai_vault.db)")
+    print(f"LOCAL DATABASE ({DB_NAME})")
     print("=" * 60)
     local = local_counts()
     if not local:

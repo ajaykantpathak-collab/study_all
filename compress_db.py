@@ -3,8 +3,7 @@ import os
 import zipfile
 import sys
 
-DB_NAME = "coreai_vault.db"
-ZIP_NAME = "coreai_vault.zip"
+from common import DB_NAME, ZIP_NAME
 
 def compress_database():
     if not os.path.exists(DB_NAME):
