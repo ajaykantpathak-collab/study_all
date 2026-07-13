@@ -102,8 +102,11 @@ class Progress:
         if self.path.exists():
             try:
                 return json.loads(self.path.read_text())
-            except Exception:
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                log.warning(
+                    "Progress file %s is unreadable (%s); starting fresh.",
+                    self.path, exc,
+                )
         return {
             "ingested_ids":    [],     # list of academic_vault ids already done
             "total_inserted":  0,

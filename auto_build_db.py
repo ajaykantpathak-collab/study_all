@@ -58,8 +58,11 @@ def init_database():
     for sql in migrations:
         try:
             cursor.execute(sql)
-        except sqlite3.OperationalError:
-            pass  # column already exists — skip silently
+        except sqlite3.OperationalError as exc:
+            # A duplicate-column error is expected (idempotent migration); any
+            # other operational error indicates a real schema problem, so surface it.
+            if "duplicate column" not in str(exc).lower():
+                raise
 
     # ── Indexes for fast app-side filtering ──
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_source     ON academic_vault(source)")
