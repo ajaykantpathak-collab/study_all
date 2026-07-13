@@ -1,55 +1,19 @@
 
-import sqlite3
-import re
 import sys
-import json
-import time
-import traceback
 
-DB_NAME = "coreai_vault.db"
+from common import clean_value, connect, init_vault_schema, insert_vault_rows
 
 def init_database():
     """Ensures structure exists and indexes are active."""
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS academic_vault (
-        id                INTEGER PRIMARY KEY AUTOINCREMENT,
-        board             TEXT,
-        level             TEXT,
-        subject           TEXT,
-        question          TEXT UNIQUE,
-        solution_en       TEXT,
-        solution_hi       TEXT,
-        diagram_code      TEXT,
-        difficulty        TEXT,
-        question_type     TEXT,
-        source            TEXT,
-        helpfulness_score REAL    DEFAULT 0.5,
-        times_served      INTEGER DEFAULT 0,
-        created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-    conn.commit()
+    conn = connect()
+    init_vault_schema(conn)
     conn.close()
 
 def clean(value):
-    if value is None:
-        return ""
-    if isinstance(value, (dict, list)):
-        try:
-            return json.dumps(value, ensure_ascii=False)
-        except:
-            return str(value)
-    return re.sub(r'\s+', ' ', str(value).strip())
+    return clean_value(value)
 
 def insert_rows(conn, rows):
-    conn.cursor().executemany("""
-        INSERT OR IGNORE INTO academic_vault
-        (board, level, subject, question, solution_en, solution_hi,
-         diagram_code, difficulty, question_type, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, rows)
+    insert_vault_rows(conn.cursor(), rows)
 
 def progress_bar(label, count):
     sys.stdout.write(f"\r  ⚡ [Patching] {label}: {count:,} questions committed...")
@@ -246,7 +210,7 @@ def patch_programming(conn, limit=3000):
 
 def main():
     init_database()
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect()
     
     patch_jee(conn, limit=3000)
     patch_ca_cs(conn, limit=3000)

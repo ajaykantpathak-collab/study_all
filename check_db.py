@@ -1,17 +1,14 @@
 
-import sqlite3
-import os
-
-DB_NAME = "coreai_vault.db"
+from common import DB_NAME, connect, database_exists
 
 def check_database_inventory():
-    if not os.path.exists(DB_NAME):
+    if not database_exists():
         print(f"❌ Error: Database file '{DB_NAME}' not found in the current folder!")
         print("Please make sure you are running this script in the same folder as your database.")
         return
 
     print("🔍 Opening database file and reading tables...")
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect()
     cursor = conn.cursor()
 
     try:

@@ -1,14 +1,15 @@
-import sqlite3
 import pandas as pd
+
+from common import DB_NAME, connect
 
 def extract_to_csv():
     print("Connecting to local database...")
-    conn = sqlite3.connect('coreai_vault.db')
+    conn = connect()
 
     tables = pd.read_sql_query("SELECT name FROM sqlite_master WHERE type='table';", conn)
     
     if tables.empty:
-        print("No tables found in coreai_vault.db!")
+        print(f"No tables found in {DB_NAME}!")
         return
 
     for table_name in tables['name']:

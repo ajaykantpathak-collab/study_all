@@ -1,10 +1,8 @@
 
-import sqlite3
 import re
 import sys
-import os
 
-DB_NAME = "coreai_vault.db"
+from common import DB_NAME, connect, database_exists
 
 def clean_question_text(text):
     """Fuzzy matching normalizer to isolate duplicate variations."""
@@ -15,12 +13,12 @@ def clean_question_text(text):
     return " ".join(text.split()) # Strip and flatten spacing
 
 def run_db_cleanup():
-    if not os.path.exists(DB_NAME):
+    if not database_exists():
         print(f"❌ Error: Database file '{DB_NAME}' not found!")
         return
 
     print("🔌 Connecting to CoreAI Vault and preparing database diagnostic...")
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect()
     cursor = conn.cursor()
 
     try:

@@ -1,11 +1,13 @@
-import sqlite3
-import re
 import sys
-import json
 import time
 import traceback
 
-DB_NAME = "coreai_vault.db"
+from common import (
+    clean_value,
+    connect,
+    init_vault_schema,
+    insert_vault_rows,
+)
 
 # ─────────────────────────────────────────────
 # EXPECTED QUESTION COUNTS (full ingestion)
@@ -21,78 +23,20 @@ DB_NAME = "coreai_vault.db"
 
 def init_database():
     """Creates table if missing, safely migrates any existing DB, and creates indexes."""
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-
-    # Create table if it doesn't exist at all
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS academic_vault (
-        id                INTEGER PRIMARY KEY AUTOINCREMENT,
-        board             TEXT,
-        level             TEXT,
-        subject           TEXT,
-        question          TEXT UNIQUE,
-        solution_en       TEXT,
-        solution_hi       TEXT,
-        diagram_code      TEXT,
-        difficulty        TEXT,
-        question_type     TEXT,
-        source            TEXT,
-        helpfulness_score REAL    DEFAULT 0.5,
-        times_served      INTEGER DEFAULT 0,
-        created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-
-    # ── Safe migration: add any columns missing from older DB versions ──
-    migrations = [
-        "ALTER TABLE academic_vault ADD COLUMN difficulty        TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN question_type     TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN source            TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN solution_hi       TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN diagram_code      TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN board             TEXT",
-        "ALTER TABLE academic_vault ADD COLUMN helpfulness_score REAL    DEFAULT 0.5",
-        "ALTER TABLE academic_vault ADD COLUMN times_served      INTEGER DEFAULT 0",
-    ]
-    for sql in migrations:
-        try:
-            cursor.execute(sql)
-        except sqlite3.OperationalError:
-            pass  # column already exists — skip silently
-
-    # ── Indexes for fast app-side filtering ──
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_source     ON academic_vault(source)")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_level      ON academic_vault(level)")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_difficulty ON academic_vault(difficulty)")
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_subject    ON academic_vault(subject)")
-
-    conn.commit()
+    conn = connect()
+    init_vault_schema(conn)
     conn.close()
     print("✅ Database schema verified, migrated, and indexes created.")
 
 
 def clean_and_stringify(value):
     """Converts any input type to a clean normalised string."""
-    if value is None:
-        return ""
-    if isinstance(value, (dict, list)):
-        try:
-            return json.dumps(value, ensure_ascii=False)
-        except (TypeError, ValueError):
-            return str(value)
-    text = str(value).strip()
-    return re.sub(r'\s+', ' ', text)
+    return clean_value(value)
 
 
 def bulk_insert(cursor, buffer):
     """Reusable insert helper — skips duplicates silently."""
-    cursor.executemany("""
-        INSERT OR IGNORE INTO academic_vault
-        (board, level, subject, question, solution_en, solution_hi,
-         diagram_code, difficulty, question_type, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, buffer)
+    insert_vault_rows(cursor, buffer)
 
 
 def print_progress(label, count):
@@ -375,7 +319,7 @@ def main():
     # Works on fresh DB AND existing DB with missing columns
     init_database()
 
-    conn  = sqlite3.connect(DB_NAME)
+    conn  = connect()
     total = 0
 
     total += stream_neet(conn)

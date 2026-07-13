@@ -3,8 +3,7 @@ import os
 import subprocess
 import sys
 
-ZIP_NAME = "coreai_vault.zip"
-DB_NAME = "coreai_vault.db"
+from common import ZIP_NAME
 
 def run_command(command, error_msg):
     """Executes a terminal command and returns its output, or None on failure."""
