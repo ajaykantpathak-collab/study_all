@@ -47,3 +47,11 @@ Thumbs.db
 # Ignore large database exports
 *.csv
 *.db
+
+# Python test / coverage artifacts
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
