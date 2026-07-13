@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+import html
 
 import pandas as pd
 import streamlit as st
@@ -107,12 +108,13 @@ def build_stats(logs: list[dict]) -> dict:
 
 
 def render_dashboard(supabase, user_id: str, user_email: str, t):
+    safe_user_email = html.escape(str(user_email))
     st.markdown(
         f"""
 <div class="premium-hero">
     <div class="premium-kicker">Learning Analytics</div>
     <h1>{t("dashboard_title")}</h1>
-    <p>{t("dashboard_subtitle", email=user_email)}</p>
+    <p>{t("dashboard_subtitle", email=safe_user_email)}</p>
 </div>
         """,
         unsafe_allow_html=True,

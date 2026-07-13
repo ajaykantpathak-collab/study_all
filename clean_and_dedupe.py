@@ -75,7 +75,11 @@ def run_db_cleanup():
             chunk_size = 500
             for i in range(0, total_dups, chunk_size):
                 chunk = ids_to_delete[i:i + chunk_size]
-                cursor.execute(f"DELETE FROM academic_vault WHERE id IN ({','.join(map(str, chunk))})")
+                placeholders = ",".join("?" for _ in chunk)
+                cursor.execute(
+                    f"DELETE FROM academic_vault WHERE id IN ({placeholders})",
+                    chunk,
+                )
                 sys.stdout.write(f"\r  Deleted {min(i + chunk_size, total_dups):,}/{total_dups:,}...")
                 sys.stdout.flush()
             
