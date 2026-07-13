@@ -1,0 +1,4 @@
+# Test dependencies for the study_all unit test suite.
+# Install with: pip install -r requirements-dev.txt
+pytest
+pytest-cov
